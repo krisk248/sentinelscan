@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+{% block title %}Authentication Guide{% endblock %}
+{% block extra_css %}
+<style>
+    .guide-code-block {
+        font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'SF Mono', 'Consolas', monospace;
+        font-size: 0.85rem;
+        background: var(--terminal-bg);
+        color: var(--terminal-text);
+        padding: 1rem;
+        border-radius: 8px;
+    }
+    .guide-example-card {
+        background: var(--terminal-bg);
+        border: 1px solid var(--border-color);
+    }
+    .guide-example-card .card-header {
+        background: transparent;
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+        color: var(--text-muted);
+        font-size: 0.85rem;
+    }
+    .guide-example-card .card-body {
+        font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'SF Mono', 'Consolas', monospace;
+        font-size: 0.8rem;
+        color: var(--terminal-text);
+    }
+    .best-practice-card {
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 1.25rem;
+        background: var(--bg-surface);
+        height: 100%;
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-shield-lock me-2"></i>Authentication Guide</h1>
+</div>
+
+<div class="row g-4">
+    <!-- Overview -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body">
+                <h5>Why Authentication Matters for Security Scanning</h5>
+                <p class="text-muted mb-0">
+                    Without valid authentication, the security scanner (OWASP ZAP) only sees login pages and 401/403 errors.
+                    It cannot test the actual API endpoints or application logic. By providing a valid session token, cookie, or
+                    API key, the scanner can access all authenticated endpoints and find real vulnerabilities like SQL injection,
+                    XSS, broken access control, and more.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Reference -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-lightning me-2"></i>Quick Reference: Auth Types</div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr><th>Auth Type</th><th>When to Use</th><th>What to Copy</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><span class="badge bg-primary">Bearer Token</span></td>
+                            <td>REST APIs that use <code>Authorization: Bearer &lt;token&gt;</code></td>
+                            <td>The token value from the Authorization header</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-success">Cookie / Session</span></td>
+                            <td>Web apps using session cookies (JSESSIONID, connect.sid, etc.)</td>
+                            <td>The full cookie string from the Cookie header</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-warning text-dark">Custom Header</span></td>
+                            <td>APIs using custom auth headers (X-API-Key, X-Auth-Token, etc.)</td>
+                            <td>The header name and its value</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-info text-dark">API Key</span></td>
+                            <td>APIs that accept a key in a header or query parameter</td>
+                            <td>The API key value and parameter name</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-secondary">Basic Auth</span></td>
+                            <td>APIs using HTTP Basic Authentication (username:password)</td>
+                            <td>Username and password</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step-by-Step Guides -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-book me-2"></i>Step-by-Step Instructions</div>
+            <div class="card-body">
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#guideBearer">Bearer Token</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#guideCookie">Cookie / Session</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#guideCustom">Custom Header</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#guideApiKey">API Key</a></li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Bearer Token Guide -->
+                    <div class="tab-pane fade show active" id="guideBearer">
+                        <h6>How to Extract a Bearer Token</h6>
+                        <div class="row">
+                            <div class="col-lg-8">
+                                <ol class="mb-3">
+                                    <li class="mb-2">
+                                        <strong>Open your application</strong> in Chrome/Firefox/Edge and navigate to the login page.
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Open Developer Tools</strong>: Press <kbd>F12</kbd> or <kbd>Ctrl+Shift+I</kbd> (Windows/Linux) / <kbd>Cmd+Option+I</kbd> (Mac).
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Go to the Network tab</strong> and check the <em>"Preserve log"</em> checkbox.
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Log in</strong> to your application with valid credentials.
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Look at the network requests</strong>. Click on any API request made after login (usually XHR/Fetch type).
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Find the Authorization header</strong> in the Request Headers section. It will look like:
+                                        <div class="guide-code-block mt-1">
+                                            Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+                                        </div>
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Copy only the token part</strong> (everything after "Bearer "). Paste it into SentinelScan when adding a target.
+                                    </li>
+                                </ol>
+
+                                <div class="alert alert-warning">
+                                    <i class="bi bi-exclamation-triangle me-2"></i>
+                                    <strong>Token Expiry:</strong> Most Bearer tokens expire after 15-60 minutes. Start your scan immediately after obtaining the token.
+                                    If the scan takes longer, you may need to refresh the token. Some apps use long-lived tokens; check your app's documentation.
+                                </div>
+
+                                <div class="alert alert-info">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    <strong>Common patterns:</strong> JWT tokens start with <code>eyJ...</code>. Some apps return tokens in the login response body
+                                    (look for <code>"token":</code>, <code>"access_token":</code>, or <code>"jwt":</code> in the Response tab).
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="card guide-example-card">
+                                    <div class="card-header">Example</div>
+                                    <div class="card-body">
+                                        <div class="text-muted mb-1"># In DevTools Network tab:</div>
+                                        <div class="text-info">Request Headers:</div>
+                                        <div>Authorization: Bearer <span class="text-warning">eyJhbGci...</span></div>
+                                        <hr class="border-secondary">
+                                        <div class="text-muted mb-1"># Copy this to SentinelScan:</div>
+                                        <div style="color: #22c55e;">eyJhbGci...</div>
+                                        <div class="text-muted mt-1">(without "Bearer " prefix)</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cookie Guide -->
+                    <div class="tab-pane fade" id="guideCookie">
+                        <h6>How to Extract Session Cookies</h6>
+                        <div class="row">
+                            <div class="col-lg-8">
+                                <ol class="mb-3">
+                                    <li class="mb-2">
+                                        <strong>Open your application</strong> in the browser and <strong>log in</strong>.
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Open Developer Tools</strong> (<kbd>F12</kbd>) and go to the <strong>Network tab</strong>.
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Click on any request</strong> to the application (after login).
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Find the Cookie header</strong> in Request Headers. It will look like:
+                                        <div class="guide-code-block mt-1">
+                                            Cookie: JSESSIONID=ABC123DEF456; other_cookie=value
+                                        </div>
+                                    </li>
+                                    <li class="mb-2">
+                                        <strong>Copy the entire cookie string</strong> (everything after "Cookie: "). Paste it into SentinelScan.
+                                    </li>
+                                </ol>
+
+                                <p><strong>Alternative: Using Application tab</strong></p>
+                                <ol class="mb-3">
+                                    <li class="mb-2">In DevTools, go to <strong>Application</strong> tab (Chrome) or <strong>Storage</strong> tab (Firefox).</li>
+                                    <li class="mb-2">Expand <strong>Cookies</strong> in the left sidebar and click your domain.</li>
+                                    <li class="mb-2">You'll see all cookies. Copy the session cookie name and value (e.g., <code>JSESSIONID=ABC123</code>).</li>
+                                </ol>
+
+                                <div class="alert alert-warning">
+                                    <i class="bi bi-exclamation-triangle me-2"></i>
+                                    <strong>Session Timeout:</strong> Cookies expire when the session ends. If your app has a 30-minute session timeout,
+                                    the scan must complete within that window or the scanner will start getting 401s.
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="card guide-example-card">
+                                    <div class="card-header">Common Session Cookies</div>
+                                    <div class="card-body">
+                                        <div class="text-info mb-1">Java / Tomcat:</div>
+                                        <div>JSESSIONID=ABC123</div>
+                                        <div class="text-info mt-2 mb-1">PHP:</div>
+                                        <div>PHPSESSID=xyz789</div>
+                                        <div class="text-info mt-2 mb-1">ASP.NET:</div>
+                                        <div>ASP.NET_SessionId=abc</div>
+                                        <div class="text-info mt-2 mb-1">Node.js (Express):</div>
+                                        <div>connect.sid=s%3Axyz</div>
+                                        <div class="text-info mt-2 mb-1">Django:</div>
+                                        <div>sessionid=abc123</div>
+                                        <div class="text-info mt-2 mb-1">Laravel:</div>
+                                        <div>laravel_session=eyJ...</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Header Guide -->
+                    <div class="tab-pane fade" id="guideCustom">
+                        <h6>How to Use Custom Headers</h6>
+                        <div class="row">
+                            <div class="col-lg-8">
+                                <p>Some applications use non-standard authentication headers. Use this option when your app uses headers like:</p>
+                                <ul class="mb-3">
+                                    <li><code>X-Auth-Token: &lt;value&gt;</code></li>
+                                    <li><code>X-API-Key: &lt;value&gt;</code></li>
+                                    <li><code>X-CSRF-Token: &lt;value&gt;</code></li>
+                                    <li><code>Token: &lt;value&gt;</code> (without Bearer prefix)</li>
+                                    <li>Any other custom header your app requires</li>
+                                </ul>
+
+                                <ol class="mb-3">
+                                    <li class="mb-2"><strong>Open DevTools Network tab</strong> and log into your application.</li>
+                                    <li class="mb-2"><strong>Inspect any authenticated request</strong> and look for custom headers in the Request Headers section.</li>
+                                    <li class="mb-2"><strong>Note the header name</strong> (e.g., <code>X-Auth-Token</code>) and its <strong>value</strong>.</li>
+                                    <li class="mb-2"><strong>Enter both</strong> in SentinelScan when adding a target.</li>
+                                </ol>
+
+                                <div class="alert alert-info">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    <strong>Multiple headers:</strong> If your app needs multiple custom headers,
+                                    you can add them as separate header name:value pairs (comma-separated values).
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- API Key Guide -->
+                    <div class="tab-pane fade" id="guideApiKey">
+                        <h6>How to Use API Keys</h6>
+                        <div class="row">
+                            <div class="col-lg-8">
+                                <p>API keys are typically long-lived and provided by the application's admin console or developer portal.</p>
+
+                                <ol class="mb-3">
+                                    <li class="mb-2"><strong>Find your API key</strong> in your application's settings, admin console, or developer portal.</li>
+                                    <li class="mb-2"><strong>Determine how the API key is sent:</strong>
+                                        <ul class="mt-1">
+                                            <li><strong>Header:</strong> Most common. E.g., <code>X-API-Key: your-key-here</code></li>
+                                            <li><strong>Query parameter:</strong> E.g., <code>?api_key=your-key-here</code></li>
+                                        </ul>
+                                    </li>
+                                    <li class="mb-2"><strong>Enter the header name and API key</strong> in SentinelScan.</li>
+                                </ol>
+
+                                <div class="alert alert-success">
+                                    <i class="bi bi-check-circle me-2"></i>
+                                    <strong>Advantage:</strong> API keys usually don't expire during a scan, making them the most reliable auth method for long-running scans.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Troubleshooting -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-wrench me-2"></i>Troubleshooting</div>
+            <div class="card-body">
+                <div class="accordion" id="troubleshooting">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#ts1">
+                                Scan results show mostly 401/403 errors
+                            </button>
+                        </h2>
+                        <div id="ts1" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <p>This means the authentication token/cookie has expired or is invalid.</p>
+                                <ul>
+                                    <li>Re-login to your application and get a fresh token</li>
+                                    <li>Edit the target in SentinelScan and update the auth credentials</li>
+                                    <li>Start the scan immediately after updating</li>
+                                    <li>Consider using a longer-lived token if your app supports it</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#ts2">
+                                I can't find the Authorization header
+                            </button>
+                        </h2>
+                        <div id="ts2" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <p>Your app might use cookies instead of Bearer tokens. Check:</p>
+                                <ul>
+                                    <li>Look for <code>Cookie:</code> header instead of <code>Authorization:</code></li>
+                                    <li>Check the Application/Storage tab for session cookies</li>
+                                    <li>Some apps store tokens in <code>localStorage</code> or <code>sessionStorage</code> - check the Console tab:
+                                        <code>localStorage.getItem('token')</code></li>
+                                    <li>Look for custom headers like <code>X-Auth-Token</code> or <code>X-CSRF-Token</code></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#ts3">
+                                My app uses multiple auth mechanisms (token + CSRF)
+                            </button>
+                        </h2>
+                        <div id="ts3" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <p>Use the <strong>Custom Header</strong> auth type to add the primary auth, then note:</p>
+                                <ul>
+                                    <li>ZAP will send the configured header with every request</li>
+                                    <li>If your app needs both a Cookie AND a Bearer token, use the Cookie auth type
+                                        (which sends both the cookie and lets you add the token as a cookie value)</li>
+                                    <li>For complex multi-header auth, contact your security team for guidance</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#ts4">
+                                The scan found 0 findings / very few findings
+                            </button>
+                        </h2>
+                        <div id="ts4" class="accordion-collapse collapse">
+                            <div class="accordion-body">
+                                <p>This could mean:</p>
+                                <ul>
+                                    <li><strong>Good news:</strong> Your application is well-secured!</li>
+                                    <li><strong>Check auth:</strong> Verify the scan logs - if you see 401/403 responses, auth isn't working</li>
+                                    <li><strong>Scan type:</strong> Use "Full Scan" instead of "Baseline" for deeper testing</li>
+                                    <li><strong>API import:</strong> Make sure the OpenAPI/Swagger spec was imported correctly so ZAP knows all endpoints</li>
+                                    <li><strong>Scan strength:</strong> Try "High" or "Insane" strength for more thorough testing</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Best Practices -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-star me-2"></i>Best Practices</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="best-practice-card">
+                            <h6><i class="bi bi-clock-history me-1"></i>Timing</h6>
+                            <ul class="small text-muted mb-0">
+                                <li>Get a fresh token right before starting a scan</li>
+                                <li>For short-lived tokens, use Baseline scan (faster)</li>
+                                <li>For API keys, Full scan is safe (no expiry)</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="best-practice-card">
+                            <h6><i class="bi bi-server me-1"></i>Environment</h6>
+                            <ul class="small text-muted mb-0">
+                                <li>Always scan QA/staging, never production</li>
+                                <li>Use a dedicated test account for scanning</li>
+                                <li>Ensure the test environment is isolated</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="best-practice-card">
+                            <h6><i class="bi bi-shield-check me-1"></i>Security</h6>
+                            <ul class="small text-muted mb-0">
+                                <li>Never paste production credentials</li>
+                                <li>Use test accounts with appropriate permissions</li>
+                                <li>Rotate tokens after scanning</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

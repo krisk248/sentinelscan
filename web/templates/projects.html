@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-folder me-2"></i>Projects</h1>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createProjectModal">
+        <i class="bi bi-plus-lg"></i> New Project
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead><tr><th>Name</th><th>Description</th><th>Targets</th><th>Scans</th><th>Last Scan</th><th>Created</th><th></th></tr></thead>
+                <tbody>
+                    {% for p in projects %}
+                    <tr>
+                        <td><a href="{{ url_for('project_detail', project_id=p.id) }}" class="fw-semibold text-decoration-none">{{ p.project_name }}</a></td>
+                        <td class="text-muted text-truncate" style="max-width:250px">{{ p.description or '-' }}</td>
+                        <td>{{ p.target_count }}</td>
+                        <td>{{ p.scan_count }}</td>
+                        <td class="small">{{ p.last_scan_date[:16] if p.last_scan_date else 'Never' }}</td>
+                        <td class="small">{{ p.created_at[:10] }}</td>
+                        <td>
+                            <a href="{{ url_for('project_detail', project_id=p.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">No projects yet. Create your first project!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createProjectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ url_for('create_project') }}">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title">New Project</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Project Name <span class="text-danger">*</span></label>
+                        <input type="text" name="project_name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea name="description" class="form-control" rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Project</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

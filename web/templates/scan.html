@@ -1,0 +1,936 @@
+{% extends "base.html" %}
+{% block title %}Scan{% endblock %}
+{% block extra_css %}
+<style>
+    /* Profile cards */
+    .profile-card {
+        cursor: pointer;
+        transition: all 0.2s;
+        border: 2px solid var(--border-color);
+        border-radius: 12px;
+        background: var(--bg-surface);
+        padding: 1.25rem;
+        height: 100%;
+        position: relative;
+        overflow: hidden;
+    }
+    .profile-card:hover {
+        border-color: var(--text-muted);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    .profile-card.selected {
+        border-color: var(--accent);
+        background: var(--accent-glow);
+        box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgba(79, 110, 247, 0.2);
+    }
+    .profile-card .profile-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.4rem;
+        margin-bottom: 0.75rem;
+    }
+    .profile-card .profile-name {
+        font-weight: 700;
+        font-size: 1rem;
+        margin-bottom: 0.25rem;
+        color: var(--text-primary);
+    }
+    .profile-card .profile-time {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        margin-bottom: 0.75rem;
+    }
+    .profile-card .profile-features {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        font-size: 0.8rem;
+    }
+    .profile-card .profile-features li {
+        padding: 0.2rem 0;
+        color: var(--text-muted);
+    }
+    .profile-card .profile-features li i {
+        font-size: 0.7rem;
+        margin-right: 0.4rem;
+    }
+    .profile-card input[type="radio"] { display: none; }
+    .profile-card .selected-badge {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        display: none;
+    }
+    .profile-card.selected .selected-badge { display: block; }
+
+    /* Profile accent colors */
+    .profile-quick .profile-icon { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+    .profile-quick.selected { border-color: #22c55e; }
+    .profile-quick.selected .profile-icon { background: rgba(34, 197, 94, 0.25); }
+
+    .profile-standard .profile-icon { background: rgba(79, 110, 247, 0.15); color: var(--accent); }
+    .profile-standard.selected { border-color: var(--accent); }
+
+    .profile-deep .profile-icon { background: rgba(249, 115, 22, 0.15); color: #f97316; }
+    .profile-deep.selected { border-color: #f97316; }
+    .profile-deep.selected .profile-icon { background: rgba(249, 115, 22, 0.25); }
+
+    .profile-aggressive .profile-icon { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+    .profile-aggressive.selected { border-color: #ef4444; }
+    .profile-aggressive.selected .profile-icon { background: rgba(239, 68, 68, 0.25); }
+
+    /* Target info card */
+    .target-info {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 1rem;
+        display: none;
+    }
+    .target-info.show { display: block; }
+    .target-info .target-detail {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        margin-bottom: 0.35rem;
+    }
+    .target-info .target-detail i { width: 1rem; text-align: center; color: var(--accent); }
+
+    /* Advanced options */
+    .advanced-toggle {
+        background: none;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        color: var(--text-muted);
+        padding: 0.6rem 1rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        width: 100%;
+        transition: all 0.15s;
+    }
+    .advanced-toggle:hover { color: var(--text-primary); border-color: var(--accent); }
+    .advanced-toggle .bi-chevron-down { transition: transform 0.2s; margin-left: auto; }
+    .advanced-toggle.active .bi-chevron-down { transform: rotate(180deg); }
+    .advanced-panel { display: none; }
+    .advanced-panel.show { display: block; }
+
+    /* Rule categories */
+    .rule-category {
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        margin-bottom: 0.75rem;
+        overflow: hidden;
+    }
+    .rule-category-header {
+        padding: 0.65rem 1rem;
+        background: var(--bg-primary);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.85rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .rule-category-header:hover { background: var(--sidebar-hover); }
+    .rule-category-header .bi-chevron-right { transition: transform 0.2s; font-size: 0.7rem; }
+    .rule-category-header.expanded .bi-chevron-right { transform: rotate(90deg); }
+    .rule-category-body { display: none; padding: 0.5rem 1rem; }
+    .rule-category-body.show { display: block; }
+    .rule-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        padding: 0.35rem 0;
+        font-size: 0.8rem;
+    }
+    .rule-item .form-check-input { margin-top: 0.2rem; flex-shrink: 0; }
+    .rule-item .rule-desc { color: var(--text-muted); font-size: 0.75rem; }
+    .rule-item .badge { font-size: 0.65rem; }
+
+    /* Estimate bar */
+    .estimate-bar {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 1rem 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+    .estimate-detail {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.85rem;
+    }
+    .estimate-detail i { color: var(--accent); }
+
+    /* Active scans sidebar */
+    .active-scan-item {
+        padding: 0.75rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .active-scan-item:last-child { border-bottom: none; }
+    .active-scan-item .scan-id { font-weight: 600; font-size: 0.9rem; }
+    .active-scan-item .progress { height: 4px; border-radius: 2px; }
+
+    /* Section headings */
+    .section-heading {
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-muted);
+        margin-bottom: 0.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .section-heading .section-number {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.65rem;
+        font-weight: 700;
+    }
+
+    /* Warning callout */
+    .warning-callout {
+        background: rgba(239, 68, 68, 0.08);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-size: 0.8rem;
+        color: #ef4444;
+        display: none;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .warning-callout.show { display: flex; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-search me-2"></i>Scan Configuration</h1>
+</div>
+
+<form method="POST" action="{{ url_for('start_scan') }}" id="scanForm">
+<div class="row g-4">
+    <!-- Left column: scan config -->
+    <div class="col-lg-8">
+
+        <!-- Section 1: Project & Target -->
+        <div class="mb-4">
+            <div class="section-heading">
+                <span class="section-number">1</span> Project & Target
+            </div>
+            <div class="card">
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Project <span class="text-danger">*</span></label>
+                            <select name="project_id" id="projectSelect" class="form-select" required onchange="loadTargets()">
+                                <option value="">Select a project...</option>
+                                {% for p in projects %}
+                                <option value="{{ p.id }}">{{ p.project_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Target <span class="text-danger">*</span></label>
+                            <select name="target_id" id="targetSelect" class="form-select" required onchange="showTargetInfo()">
+                                <option value="">Select a project first...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="target-info mt-3" id="targetInfo">
+                        <div class="target-detail">
+                            <i class="bi bi-globe2"></i>
+                            <span id="targetUrl">-</span>
+                        </div>
+                        <div class="target-detail">
+                            <i class="bi bi-file-code"></i>
+                            <span id="targetSwagger">-</span>
+                        </div>
+                        <div class="target-detail">
+                            <i class="bi bi-shield-lock"></i>
+                            <span id="targetAuth">-</span>
+                        </div>
+                        <div class="target-detail" id="targetEndpointsRow" style="display:none;">
+                            <i class="bi bi-diagram-3"></i>
+                            <span id="targetEndpoints">-</span>
+                            <span class="badge bg-info ms-1" id="endpointBadge" style="display:none;"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Scan Profile -->
+        <div class="mb-4">
+            <div class="section-heading">
+                <span class="section-number">2</span> Scan Profile
+            </div>
+            <input type="hidden" name="scan_profile" id="scanProfileInput" value="standard">
+            <input type="hidden" name="scan_type" id="scanTypeInput" value="full">
+            <div class="row g-3">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="profile-card profile-quick" onclick="selectProfile('quick')" id="card-quick">
+                        <input type="radio" name="_profile" value="quick">
+                        <span class="selected-badge"><i class="bi bi-check-circle-fill text-success"></i></span>
+                        <div class="profile-icon"><i class="bi bi-lightning-fill"></i></div>
+                        <div class="profile-name">Quick Scan</div>
+                        <div class="profile-time"><i class="bi bi-clock me-1"></i>~2-5 min</div>
+                        <ul class="profile-features">
+                            <li><i class="bi bi-check2"></i>Passive analysis only</li>
+                            <li><i class="bi bi-check2"></i>Headers, cookies, SSL</li>
+                            <li><i class="bi bi-check2"></i>Non-intrusive, safe for prod</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="profile-card profile-standard selected" onclick="selectProfile('standard')" id="card-standard">
+                        <input type="radio" name="_profile" value="standard" checked>
+                        <span class="selected-badge"><i class="bi bi-check-circle-fill" style="color:var(--accent)"></i></span>
+                        <div class="profile-icon"><i class="bi bi-shield-check"></i></div>
+                        <div class="profile-name">Standard Scan</div>
+                        <div class="profile-time"><i class="bi bi-clock me-1"></i>~15-30 min</div>
+                        <ul class="profile-features">
+                            <li><i class="bi bi-check2"></i>Active + passive testing</li>
+                            <li><i class="bi bi-check2"></i>SQLi, XSS, path traversal</li>
+                            <li><i class="bi bi-check2"></i>Core OWASP Top 10</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="profile-card profile-deep" onclick="selectProfile('deep')" id="card-deep">
+                        <input type="radio" name="_profile" value="deep">
+                        <span class="selected-badge"><i class="bi bi-check-circle-fill" style="color:#f97316"></i></span>
+                        <div class="profile-icon"><i class="bi bi-search"></i></div>
+                        <div class="profile-name">Deep Scan</div>
+                        <div class="profile-time"><i class="bi bi-clock me-1"></i>~30-90 min</div>
+                        <ul class="profile-features">
+                            <li><i class="bi bi-check2"></i>Extended attack library</li>
+                            <li><i class="bi bi-check2"></i>200+ attack signatures</li>
+                            <li><i class="bi bi-check2"></i>SQLi, SSTI, RCE, XXE</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="profile-card profile-aggressive" onclick="selectProfile('aggressive')" id="card-aggressive">
+                        <input type="radio" name="_profile" value="aggressive">
+                        <span class="selected-badge"><i class="bi bi-check-circle-fill" style="color:#ef4444"></i></span>
+                        <div class="profile-icon"><i class="bi bi-bullseye"></i></div>
+                        <div class="profile-name">Aggressive Scan</div>
+                        <div class="profile-time"><i class="bi bi-clock me-1"></i>~1-3 hrs</div>
+                        <ul class="profile-features">
+                            <li><i class="bi bi-check2"></i>All rules enabled</li>
+                            <li><i class="bi bi-check2"></i>Access control testing</li>
+                            <li><i class="bi bi-check2"></i>Exhaustive param fuzzing</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3: Advanced Options -->
+        <div class="mb-4">
+            <div class="section-heading">
+                <span class="section-number">3</span> Advanced Options
+            </div>
+            <button type="button" class="advanced-toggle" id="advancedToggle" onclick="toggleAdvanced()">
+                <i class="bi bi-sliders"></i> Configure scan strength and individual scanner rules
+                <i class="bi bi-chevron-down"></i>
+            </button>
+            <div class="advanced-panel mt-3" id="advancedPanel">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">Scan Strength Override</label>
+                            <select name="scan_strength" id="scanStrength" class="form-select" onchange="updateEstimate()">
+                                <option value="Low">Low - Fewer requests, less coverage</option>
+                                <option value="Medium" selected>Medium - Balanced (recommended)</option>
+                                <option value="High">High - More request variants</option>
+                                <option value="Insane">Insane - Maximum coverage, heavy traffic</option>
+                            </select>
+                            <div class="form-text">Higher strength increases scan time and network traffic.</div>
+                        </div>
+                        <div>
+                            <label class="form-label">Active Scanner Rules</label>
+                            <div class="form-text mb-2">Pre-selected based on profile. Customize by checking or unchecking individual rules.</div>
+                            <div id="rulesContainer">
+                                <!-- Populated by JS -->
+                            </div>
+                        </div>
+
+                        <hr class="my-3">
+
+                        <div>
+                            <label class="form-label">Passive Scanner Rules</label>
+                            <div class="form-text mb-2">Passive rules run automatically during crawling. Uncheck rules to exclude findings like CSP, Anti-Clickjacking, etc.</div>
+                            <div id="passiveRulesContainer">
+                                <div class="text-muted small">Loading passive rules...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <input type="hidden" name="disabled_rules" id="disabledRulesInput" value="">
+            <input type="hidden" name="disabled_passive_rules" id="disabledPassiveRulesInput" value="">
+        </div>
+
+        <!-- Section 4: Estimate & Start -->
+        <div class="mb-4">
+            <div class="estimate-bar mb-3">
+                <div class="estimate-detail">
+                    <i class="bi bi-clock"></i>
+                    <span>Estimated time: <strong id="estimateTime">15-30 min</strong></span>
+                </div>
+                <div class="estimate-detail">
+                    <i class="bi bi-diagram-3"></i>
+                    <span>Endpoints: <strong id="estimateEndpoints">-</strong></span>
+                </div>
+                <div class="estimate-detail">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Profile: <strong id="estimateProfile">Standard</strong></span>
+                </div>
+            </div>
+            <div class="warning-callout mb-3" id="aggressiveWarning">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                This scan may generate significant traffic to the target. Ensure you have authorization.
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg w-100" id="startBtn">
+                <i class="bi bi-play-fill me-1"></i> Start Scan
+            </button>
+        </div>
+    </div>
+
+    <!-- Right column: Active scans -->
+    <div class="col-lg-4">
+        <div class="card" style="position:sticky;top:1.5rem;">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span>Active Scans</span>
+                <span class="badge bg-primary">{{ running_scans|length }}</span>
+            </div>
+            <div class="card-body p-0">
+                {% for s in running_scans %}
+                <div class="active-scan-item">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="scan-id">#{{ s.id }}</span>
+                        <span class="badge badge-{{ s.status }}">{{ s.status }}</span>
+                    </div>
+                    <div class="small text-muted mb-2">{{ s.started_at[:16] if s.started_at else '-' }}</div>
+                    {% if s.progress is defined and s.progress is not none %}
+                    <div class="progress mb-2">
+                        <div class="progress-bar bg-primary" style="width: {{ s.progress }}%"></div>
+                    </div>
+                    {% endif %}
+                    <div class="d-flex gap-2">
+                        <a href="{{ url_for('scan_progress', scan_id=s.id) }}" class="btn btn-sm btn-outline-primary flex-fill">
+                            <i class="bi bi-eye me-1"></i>View
+                        </a>
+                        <form method="POST" action="{{ url_for('stop_scan', scan_id=s.id) }}" class="d-inline">
+                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-stop-fill"></i></button>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-inbox d-block mb-2" style="font-size:1.5rem;"></i>
+                    No active scans
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Target data cache
+let targetCache = {};
+
+// Profile configurations
+const PROFILES = {
+    quick: {
+        name: 'Quick Scan',
+        scanType: 'baseline',
+        strength: 'Low',
+        timeEstimate: '2-5 min',
+        baseMinutes: [2, 5],
+        enabledCategories: ['configuration', 'information_disclosure']
+    },
+    standard: {
+        name: 'Standard Scan',
+        scanType: 'full',
+        strength: 'Medium',
+        timeEstimate: '15-30 min',
+        baseMinutes: [15, 30],
+        enabledCategories: ['injection', 'xss', 'authentication', 'configuration', 'information_disclosure']
+    },
+    deep: {
+        name: 'Deep Scan',
+        scanType: 'full',
+        strength: 'High',
+        timeEstimate: '30-90 min',
+        baseMinutes: [30, 90],
+        enabledCategories: ['injection', 'xss', 'authentication', 'configuration', 'information_disclosure', 'api_specific']
+    },
+    aggressive: {
+        name: 'Aggressive Scan',
+        scanType: 'api',
+        strength: 'Insane',
+        timeEstimate: '1-3 hrs',
+        baseMinutes: [60, 180],
+        enabledCategories: ['injection', 'xss', 'authentication', 'configuration', 'information_disclosure', 'api_specific']
+    }
+};
+
+// Hardcoded scanner rules (backend will populate actual data later)
+const SCANNER_RULES = {
+    categories: [
+        {
+            id: 'injection',
+            name: 'Injection',
+            rules: [
+                {id: '40018', name: 'SQL Injection', description: 'Tests for SQL injection vulnerabilities', enabled: true, status: 'release'},
+                {id: '40019', name: 'SQL Injection - MySQL', description: 'MySQL-specific SQL injection tests', enabled: true, status: 'release'},
+                {id: '40020', name: 'SQL Injection - Hypersonic', description: 'Hypersonic SQL injection tests', enabled: true, status: 'beta'},
+                {id: '40021', name: 'SQL Injection - Oracle', description: 'Oracle-specific SQL injection tests', enabled: true, status: 'release'},
+                {id: '40022', name: 'SQL Injection - PostgreSQL', description: 'PostgreSQL-specific SQL injection tests', enabled: true, status: 'release'},
+                {id: '40024', name: 'SQL Injection - SQLite', description: 'SQLite-specific SQL injection tests', enabled: true, status: 'beta'},
+                {id: '90019', name: 'Server Side Code Injection', description: 'Tests for server-side code injection', enabled: true, status: 'release'},
+                {id: '90020', name: 'Remote OS Command Injection', description: 'Tests for OS command injection', enabled: true, status: 'release'},
+                {id: '40015', name: 'LDAP Injection', description: 'Tests for LDAP injection', enabled: true, status: 'beta'},
+                {id: '40032', name: 'Server Side Template Injection', description: 'Tests for SSTI vulnerabilities', enabled: true, status: 'release'},
+                {id: '40034', name: 'XXE - XML External Entity', description: 'Tests for XXE vulnerabilities', enabled: true, status: 'release'}
+            ]
+        },
+        {
+            id: 'xss',
+            name: 'Cross-Site Scripting',
+            rules: [
+                {id: '40012', name: 'Reflected XSS', description: 'Tests for reflected cross-site scripting', enabled: true, status: 'release'},
+                {id: '40014', name: 'Persistent XSS (Spider)', description: 'Tests for stored XSS via spidering', enabled: true, status: 'release'},
+                {id: '40016', name: 'Persistent XSS (Attack)', description: 'Tests for stored XSS via attack', enabled: true, status: 'release'},
+                {id: '40026', name: 'DOM-Based XSS', description: 'Tests for DOM-based cross-site scripting', enabled: true, status: 'beta'}
+            ]
+        },
+        {
+            id: 'authentication',
+            name: 'Authentication & Session',
+            rules: [
+                {id: '10012', name: 'Session Fixation', description: 'Tests for session fixation vulnerabilities', enabled: true, status: 'release'},
+                {id: '40013', name: 'CSRF - Cross-Site Request Forgery', description: 'Tests for CSRF vulnerabilities', enabled: true, status: 'release'},
+                {id: '10023', name: 'Broken Authentication', description: 'Tests for authentication weaknesses', enabled: true, status: 'beta'},
+                {id: '10029', name: 'Cookie Poisoning', description: 'Tests for cookie manipulation', enabled: true, status: 'release'}
+            ]
+        },
+        {
+            id: 'information_disclosure',
+            name: 'Information Disclosure',
+            rules: [
+                {id: '10036', name: 'Server Header Disclosure', description: 'Checks for server version in headers', enabled: true, status: 'release'},
+                {id: '10037', name: 'Error Message Disclosure', description: 'Checks for verbose error messages', enabled: true, status: 'release'},
+                {id: '10040', name: 'Directory Listing', description: 'Checks for directory browsing', enabled: true, status: 'release'},
+                {id: '10044', name: 'Big Redirect Detected', description: 'Checks for suspicious redirects', enabled: true, status: 'release'},
+                {id: '10095', name: 'Backup File Disclosure', description: 'Checks for backup files on server', enabled: true, status: 'beta'},
+                {id: '10048', name: 'Source Code Disclosure', description: 'Checks for exposed source code', enabled: true, status: 'release'}
+            ]
+        },
+        {
+            id: 'configuration',
+            name: 'Configuration & Headers',
+            rules: [
+                {id: '10015', name: 'Missing X-Frame-Options', description: 'Checks for clickjacking protection', enabled: true, status: 'release'},
+                {id: '10016', name: 'Missing X-Content-Type-Options', description: 'Checks for MIME sniffing protection', enabled: true, status: 'release'},
+                {id: '10017', name: 'Cross-Domain JavaScript', description: 'Checks for cross-domain script includes', enabled: true, status: 'release'},
+                {id: '10020', name: 'Missing Anti-CSRF Tokens', description: 'Checks for CSRF token implementation', enabled: true, status: 'release'},
+                {id: '10021', name: 'Content Security Policy', description: 'Checks CSP header configuration', enabled: true, status: 'release'},
+                {id: '10035', name: 'Strict-Transport-Security', description: 'Checks HSTS header', enabled: true, status: 'release'},
+                {id: '10038', name: 'Content-Type Header Missing', description: 'Checks for content-type header', enabled: true, status: 'release'},
+                {id: '10098', name: 'Cookie Without SameSite', description: 'Checks cookie SameSite attribute', enabled: true, status: 'release'},
+                {id: '10049', name: 'SSL/TLS Configuration', description: 'Checks SSL/TLS setup', enabled: true, status: 'release'}
+            ]
+        },
+        {
+            id: 'api_specific',
+            name: 'API-Specific',
+            rules: [
+                {id: '40035', name: 'GraphQL Introspection', description: 'Tests GraphQL introspection exposure', enabled: true, status: 'beta'},
+                {id: '40036', name: 'SOAP Action Spoofing', description: 'Tests SOAP action manipulation', enabled: true, status: 'beta'},
+                {id: '40037', name: 'REST API Mass Assignment', description: 'Tests for mass assignment via REST', enabled: true, status: 'beta'},
+                {id: '40038', name: 'API Rate Limiting', description: 'Checks for rate limiting on API endpoints', enabled: true, status: 'beta'},
+                {id: '40039', name: 'Broken Object Level Auth', description: 'Tests BOLA/IDOR vulnerabilities', enabled: true, status: 'beta'}
+            ]
+        }
+    ]
+};
+
+let currentProfile = 'standard';
+let endpointCount = 0;
+
+// Load targets for selected project
+function loadTargets() {
+    const projectId = document.getElementById('projectSelect').value;
+    const targetSelect = document.getElementById('targetSelect');
+    const targetInfo = document.getElementById('targetInfo');
+
+    targetInfo.classList.remove('show');
+    targetCache = {};
+    targetSelect.innerHTML = '<option value="">Loading...</option>';
+
+    if (!projectId) {
+        targetSelect.innerHTML = '<option value="">Select a project first...</option>';
+        return;
+    }
+
+    fetch('/scan/targets/' + projectId)
+        .then(r => r.json())
+        .then(targets => {
+            if (targets.length === 0) {
+                targetSelect.innerHTML = '<option value="">No targets in this project</option>';
+                return;
+            }
+            targetSelect.innerHTML = '<option value="">Select a target...</option>';
+            targets.forEach(t => {
+                targetCache[t.id] = t;
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.target_url;
+                targetSelect.appendChild(opt);
+            });
+        })
+        .catch(() => {
+            targetSelect.innerHTML = '<option value="">Failed to load targets</option>';
+        });
+}
+
+// Show target details
+function showTargetInfo() {
+    const targetId = document.getElementById('targetSelect').value;
+    const info = document.getElementById('targetInfo');
+
+    if (!targetId || !targetCache[targetId]) {
+        info.classList.remove('show');
+        endpointCount = 0;
+        updateEstimate();
+        return;
+    }
+
+    const t = targetCache[targetId];
+    document.getElementById('targetUrl').textContent = t.target_url || '-';
+    document.getElementById('targetSwagger').textContent = t.swagger_url || 'No OpenAPI/Swagger spec';
+    document.getElementById('targetAuth').textContent = (t.auth_type && t.auth_type !== 'none') ? ('Auth: ' + t.auth_type) : 'No authentication configured';
+
+    const epRow = document.getElementById('targetEndpointsRow');
+    const epBadge = document.getElementById('endpointBadge');
+    if (t.endpoint_count && t.endpoint_count > 0) {
+        endpointCount = t.endpoint_count;
+        document.getElementById('targetEndpoints').textContent = t.endpoint_count + ' endpoints';
+        epBadge.textContent = t.endpoint_count + ' API endpoints';
+        epBadge.style.display = 'inline';
+        epRow.style.display = 'flex';
+    } else {
+        endpointCount = 0;
+        epRow.style.display = 'none';
+        epBadge.style.display = 'none';
+    }
+
+    info.classList.add('show');
+    updateEstimate();
+}
+
+// Select scan profile
+function selectProfile(profile) {
+    currentProfile = profile;
+    const config = PROFILES[profile];
+
+    // Update card selection
+    document.querySelectorAll('.profile-card').forEach(c => c.classList.remove('selected'));
+    document.getElementById('card-' + profile).classList.add('selected');
+
+    // Update hidden inputs
+    document.getElementById('scanProfileInput').value = profile;
+    document.getElementById('scanTypeInput').value = config.scanType;
+
+    // Update strength dropdown
+    document.getElementById('scanStrength').value = config.strength;
+
+    // Update rule checkboxes
+    updateRuleCheckboxes(config.enabledCategories);
+
+    // Show/hide aggressive warning
+    const warning = document.getElementById('aggressiveWarning');
+    if (profile === 'aggressive' || profile === 'deep') {
+        warning.classList.add('show');
+    } else {
+        warning.classList.remove('show');
+    }
+
+    updateEstimate();
+}
+
+// Toggle advanced options
+function toggleAdvanced() {
+    const toggle = document.getElementById('advancedToggle');
+    const panel = document.getElementById('advancedPanel');
+    toggle.classList.toggle('active');
+    panel.classList.toggle('show');
+}
+
+// Update time estimate
+function updateEstimate() {
+    const config = PROFILES[currentProfile];
+    const strength = document.getElementById('scanStrength').value;
+    let [minMin, maxMin] = config.baseMinutes;
+
+    // Adjust for strength
+    const strengthMultiplier = {Low: 0.5, Medium: 1, High: 1.8, Insane: 3};
+    const mult = strengthMultiplier[strength] || 1;
+    minMin = Math.round(minMin * mult);
+    maxMin = Math.round(maxMin * mult);
+
+    // Adjust for endpoints
+    if (endpointCount > 50) {
+        const epMult = 1 + (endpointCount - 50) * 0.01;
+        minMin = Math.round(minMin * epMult);
+        maxMin = Math.round(maxMin * epMult);
+    }
+
+    // Format
+    let timeStr;
+    if (maxMin < 60) {
+        timeStr = minMin + '-' + maxMin + ' min';
+    } else if (minMin >= 60) {
+        timeStr = Math.round(minMin / 60 * 10) / 10 + '-' + Math.round(maxMin / 60 * 10) / 10 + ' hrs';
+    } else {
+        timeStr = minMin + ' min - ' + Math.round(maxMin / 60 * 10) / 10 + ' hrs';
+    }
+
+    document.getElementById('estimateTime').textContent = timeStr;
+    document.getElementById('estimateEndpoints').textContent = endpointCount > 0 ? endpointCount : '-';
+    document.getElementById('estimateProfile').textContent = config.name;
+}
+
+// Build scanner rules UI
+function buildRulesUI() {
+    const container = document.getElementById('rulesContainer');
+    const config = PROFILES[currentProfile];
+
+    container.innerHTML = '';
+    SCANNER_RULES.categories.forEach(cat => {
+        const enabled = config.enabledCategories.includes(cat.id);
+        const catDiv = document.createElement('div');
+        catDiv.className = 'rule-category';
+        catDiv.innerHTML = `
+            <div class="rule-category-header" onclick="toggleCategory('${cat.id}')">
+                <i class="bi bi-chevron-right" id="chevron-${cat.id}"></i>
+                <input class="form-check-input" type="checkbox" id="cat-${cat.id}" ${enabled ? 'checked' : ''} onclick="event.stopPropagation(); toggleAllInCategory('${cat.id}')">
+                <span>${cat.name}</span>
+                <span class="text-muted ms-auto" style="font-weight:400;font-size:0.75rem;">${cat.rules.length} rules</span>
+            </div>
+            <div class="rule-category-body" id="body-${cat.id}">
+                ${cat.rules.map(r => `
+                    <div class="rule-item">
+                        <input class="form-check-input" type="checkbox" id="rule-${r.id}" data-category="${cat.id}" value="${r.id}" ${enabled ? 'checked' : ''} onchange="updateCategoryCheckbox('${cat.id}')">
+                        <div>
+                            <div>${r.name} ${r.status === 'beta' ? '<span class="badge bg-warning text-dark">beta</span>' : ''}</div>
+                            <div class="rule-desc">${r.description}</div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+        container.appendChild(catDiv);
+    });
+}
+
+// Toggle category expand/collapse
+function toggleCategory(catId) {
+    const body = document.getElementById('body-' + catId);
+    const chevron = document.getElementById('chevron-' + catId);
+    const header = chevron.parentElement;
+    body.classList.toggle('show');
+    header.classList.toggle('expanded');
+}
+
+// Toggle all rules in a category
+function toggleAllInCategory(catId) {
+    const catCheckbox = document.getElementById('cat-' + catId);
+    const rules = document.querySelectorAll(`input[data-category="${catId}"]`);
+    rules.forEach(r => r.checked = catCheckbox.checked);
+    updateDisabledRules();
+}
+
+// Update category checkbox state
+function updateCategoryCheckbox(catId) {
+    const rules = document.querySelectorAll(`input[data-category="${catId}"]`);
+    const catCheckbox = document.getElementById('cat-' + catId);
+    const checked = Array.from(rules).filter(r => r.checked).length;
+    catCheckbox.checked = checked === rules.length;
+    catCheckbox.indeterminate = checked > 0 && checked < rules.length;
+    updateDisabledRules();
+}
+
+// Update rule checkboxes based on profile
+function updateRuleCheckboxes(enabledCategories) {
+    SCANNER_RULES.categories.forEach(cat => {
+        const enabled = enabledCategories.includes(cat.id);
+        const catCheckbox = document.getElementById('cat-' + cat.id);
+        if (catCheckbox) {
+            catCheckbox.checked = enabled;
+            catCheckbox.indeterminate = false;
+        }
+        const rules = document.querySelectorAll(`input[data-category="${cat.id}"]`);
+        rules.forEach(r => r.checked = enabled);
+    });
+    updateDisabledRules();
+}
+
+// Collect disabled rules for form submission
+function updateDisabledRules() {
+    const allRules = document.querySelectorAll('input[data-category]');
+    const disabled = [];
+    allRules.forEach(r => {
+        if (!r.checked) disabled.push(r.value);
+    });
+    document.getElementById('disabledRulesInput').value = disabled.join(',');
+}
+
+// Try to load rules from backend, fall back to hardcoded
+function loadScannerRules() {
+    fetch('/scan/rules')
+        .then(r => {
+            if (!r.ok) throw new Error('Not available');
+            return r.json();
+        })
+        .then(data => {
+            if (data.categories && data.categories.length > 0) {
+                SCANNER_RULES.categories = data.categories;
+            }
+            buildRulesUI();
+        })
+        .catch(() => {
+            buildRulesUI();
+        });
+}
+
+// ── Passive Scanner Rules ──────────────────────────────────
+let PASSIVE_RULES = { categories: [] };
+
+function loadPassiveRules() {
+    fetch('/scan/passive-rules')
+        .then(r => {
+            if (!r.ok) throw new Error('Not available');
+            return r.json();
+        })
+        .then(data => {
+            if (data.categories && data.categories.length > 0) {
+                PASSIVE_RULES = data;
+            }
+            buildPassiveRulesUI();
+        })
+        .catch(() => {
+            document.getElementById('passiveRulesContainer').innerHTML =
+                '<div class="text-muted small">Could not load passive rules from ZAP.</div>';
+        });
+}
+
+function buildPassiveRulesUI() {
+    const container = document.getElementById('passiveRulesContainer');
+    container.innerHTML = '';
+
+    PASSIVE_RULES.categories.forEach(cat => {
+        const catDiv = document.createElement('div');
+        catDiv.className = 'rule-category';
+        catDiv.innerHTML = `
+            <div class="rule-category-header" onclick="togglePassiveCategory('${cat.id}')">
+                <i class="bi bi-chevron-right" id="pchevron-${cat.id}"></i>
+                <input class="form-check-input" type="checkbox" id="pcat-${cat.id}" checked onclick="event.stopPropagation(); toggleAllInPassiveCategory('${cat.id}')">
+                <span>${cat.name}</span>
+                <span class="text-muted ms-auto" style="font-weight:400;font-size:0.75rem;">${cat.rules.length} rules</span>
+            </div>
+            <div class="rule-category-body" id="pbody-${cat.id}">
+                ${cat.rules.map(r => `
+                    <div class="rule-item">
+                        <input class="form-check-input" type="checkbox" id="prule-${r.id}" data-pcategory="${cat.id}" value="${r.id}" checked onchange="updatePassiveCategoryCheckbox('${cat.id}')">
+                        <div>
+                            <div>${r.name} ${r.status === 'beta' ? '<span class="badge bg-warning text-dark">beta</span>' : (r.status === 'alpha' ? '<span class="badge bg-secondary">alpha</span>' : '')}</div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+        container.appendChild(catDiv);
+    });
+}
+
+function togglePassiveCategory(catId) {
+    const body = document.getElementById('pbody-' + catId);
+    const chevron = document.getElementById('pchevron-' + catId);
+    const header = chevron.parentElement;
+    body.classList.toggle('show');
+    header.classList.toggle('expanded');
+}
+
+function toggleAllInPassiveCategory(catId) {
+    const catCheckbox = document.getElementById('pcat-' + catId);
+    const rules = document.querySelectorAll(`input[data-pcategory="${catId}"]`);
+    rules.forEach(r => r.checked = catCheckbox.checked);
+    updateDisabledPassiveRules();
+}
+
+function updatePassiveCategoryCheckbox(catId) {
+    const rules = document.querySelectorAll(`input[data-pcategory="${catId}"]`);
+    const catCheckbox = document.getElementById('pcat-' + catId);
+    const checked = Array.from(rules).filter(r => r.checked).length;
+    catCheckbox.checked = checked === rules.length;
+    catCheckbox.indeterminate = checked > 0 && checked < rules.length;
+    updateDisabledPassiveRules();
+}
+
+function updateDisabledPassiveRules() {
+    const allRules = document.querySelectorAll('input[data-pcategory]');
+    const disabled = [];
+    allRules.forEach(r => {
+        if (!r.checked) disabled.push(r.value);
+    });
+    document.getElementById('disabledPassiveRulesInput').value = disabled.join(',');
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadScannerRules();
+    loadPassiveRules();
+    updateEstimate();
+
+    // Collect disabled rules before submit
+    document.getElementById('scanForm').addEventListener('submit', function() {
+        updateDisabledRules();
+        updateDisabledPassiveRules();
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Import Postman{% endblock %}
+
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-cloud-upload me-2"></i>Import Postman Collection</h1>
+</div>
+
+{% if step == 'upload' %}
+<!-- Step 1: Upload -->
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <i class="bi bi-file-earmark-code me-2"></i>Upload Postman Collection (v2.1)
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('import_postman_upload') }}" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="postman_file" class="form-label">Postman Collection JSON</label>
+                        <input type="file" class="form-control" id="postman_file" name="postman_file" accept=".json" required>
+                        <div class="form-text">Export your collection from Postman as Collection v2.1 JSON.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-upload me-1"></i> Parse Collection
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% elif step == 'remap' %}
+<!-- Step 2: Review & Remap -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-check me-2"></i>Collection: {{ parsed.name }} ({{ parsed.total_endpoints }} endpoints)</span>
+        <a href="{{ url_for('import_postman_page') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Start Over
+        </a>
+    </div>
+    <div class="card-body">
+        <h6>Detected Hosts</h6>
+        <p class="text-muted small">Map each host to the target QA/staging URL. Leave blank to keep original.</p>
+        <form method="POST" action="{{ url_for('import_postman_remap') }}">
+            <input type="hidden" name="session_key" value="{{ session_key }}">
+            <div class="table-responsive mb-3">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>Original Host</th><th>Remap To</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for host in unique_hosts %}
+                        <tr>
+                            <td><code>{{ host }}</code></td>
+                            <td>
+                                <input type="text" class="form-control form-control-sm"
+                                       name="remap_{{ loop.index0 }}"
+                                       placeholder="https://qa1.ttsme.com:20443"
+                                       value="https://qa1.ttsme.com:20443">
+                                <input type="hidden" name="host_{{ loop.index0 }}" value="{{ host }}">
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        <input type="hidden" name="host_count" value="{{ unique_hosts|length }}">
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-arrow-repeat me-1"></i> Apply Remapping & Check Reachability
+            </button>
+        </form>
+
+        <hr class="my-4" style="border-color: var(--border-color);">
+        <h6>Parsed Endpoints</h6>
+        <div class="table-responsive">
+            <table class="table table-hover table-sm">
+                <thead>
+                    <tr><th>#</th><th>Folder</th><th>Name</th><th>Method</th><th>URL</th></tr>
+                </thead>
+                <tbody>
+                    {% for ep in parsed.endpoints %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><span class="badge bg-secondary">{{ ep.folder or '-' }}</span></td>
+                        <td>{{ ep.name }}</td>
+                        <td><span class="badge bg-{% if ep.method == 'GET' %}success{% elif ep.method == 'POST' %}primary{% elif ep.method == 'PUT' %}warning{% elif ep.method == 'DELETE' %}danger{% else %}info{% endif %}">{{ ep.method }}</span></td>
+                        <td class="text-truncate" style="max-width:400px"><code class="small">{{ ep.url }}</code></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% elif step == 'results' %}
+<!-- Step 3: Reachability Results & Convert -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-check2-circle me-2"></i>Reachability Results ({{ reachable_count }}/{{ remapped|length }} reachable)</span>
+        <a href="{{ url_for('import_postman_page') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Start Over
+        </a>
+    </div>
+    <div class="card-body">
+        {% if reachable_count == 0 %}
+        <div class="alert alert-danger">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            No endpoints are reachable. Check your URL remapping and network connectivity.
+        </div>
+        {% elif reachable_count < remapped|length %}
+        <div class="alert alert-warning">
+            <i class="bi bi-exclamation-circle me-2"></i>
+            Some endpoints are unreachable. Only reachable endpoints will be included in the OpenAPI spec.
+        </div>
+        {% else %}
+        <div class="alert alert-success">
+            <i class="bi bi-check-circle me-2"></i>
+            All endpoints are reachable!
+        </div>
+        {% endif %}
+
+        <div class="table-responsive mb-3">
+            <table class="table table-hover table-sm">
+                <thead>
+                    <tr><th>#</th><th>Status</th><th>Name</th><th>Method</th><th>Remapped URL</th><th>HTTP</th><th>Error</th></tr>
+                </thead>
+                <tbody>
+                    {% for ep in remapped %}
+                    <tr class="{% if not ep.reachable %}table-danger{% endif %}">
+                        <td>{{ loop.index }}</td>
+                        <td>
+                            {% if ep.reachable %}
+                            <i class="bi bi-check-circle-fill text-success"></i>
+                            {% else %}
+                            <i class="bi bi-x-circle-fill text-danger"></i>
+                            {% endif %}
+                        </td>
+                        <td>{{ ep.name }}</td>
+                        <td><span class="badge bg-{% if ep.method == 'GET' %}success{% elif ep.method == 'POST' %}primary{% elif ep.method == 'PUT' %}warning{% elif ep.method == 'DELETE' %}danger{% else %}info{% endif %}">{{ ep.method }}</span></td>
+                        <td class="text-truncate" style="max-width:350px"><code class="small">{{ ep.url }}</code></td>
+                        <td>{{ ep.status_code or '-' }}</td>
+                        <td class="small text-danger">{{ ep.error or '' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if reachable_count > 0 %}
+        <form method="POST" action="{{ url_for('import_postman_convert') }}">
+            <input type="hidden" name="session_key" value="{{ session_key }}">
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">Target Project</label>
+                    <select class="form-select" name="project_id" required>
+                        <option value="">Select project...</option>
+                        {% for p in projects %}
+                        <option value="{{ p.id }}">{{ p.project_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Endpoints will be added as a target in this project.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Include Only Reachable</label>
+                    <select class="form-select" name="only_reachable">
+                        <option value="yes" selected>Yes - only reachable endpoints</option>
+                        <option value="no">No - include all endpoints</option>
+                    </select>
+                </div>
+            </div>
+
+            <hr class="my-4" style="border-color: var(--border-color);">
+            <h6><i class="bi bi-shield-lock me-1"></i>Authentication</h6>
+            <p class="text-muted small">Need help getting auth credentials? See the <a href="{{ url_for('auth_guide') }}" target="_blank">Authentication Guide</a>.</p>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">Auth Type</label>
+                    <select class="form-select" name="import_auth_type" id="importAuthType" onchange="toggleImportAuth()">
+                        <option value="none">None</option>
+                        <option value="bearer">Bearer Token</option>
+                        <option value="cookie">Cookie / Session</option>
+                        <option value="custom_header">Custom Header</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="importBearerFields" style="display:none;">
+                <div class="mb-3">
+                    <label class="form-label">Bearer Token</label>
+                    <textarea class="form-control" name="import_bearer_token" rows="2" placeholder="eyJhbGciOiJIUzI1NiIs..."></textarea>
+                    <div class="form-text">Paste the token value only (without "Bearer " prefix).</div>
+                </div>
+            </div>
+            <div id="importCookieFields" style="display:none;">
+                <div class="mb-3">
+                    <label class="form-label">Cookie String</label>
+                    <textarea class="form-control" name="import_cookie" rows="2" placeholder="JSESSIONID=ABC123; other_cookie=value"></textarea>
+                    <div class="form-text">Paste the full cookie string from the Cookie header in DevTools.</div>
+                </div>
+            </div>
+            <div id="importCustomHeaderFields" style="display:none;">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Header Name</label>
+                        <input type="text" class="form-control" name="import_header_name" placeholder="X-Auth-Token">
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">Header Value</label>
+                        <textarea class="form-control" name="import_header_value" rows="2" placeholder="your-token-value-here"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-success">
+                <i class="bi bi-filetype-json me-1"></i> Generate OpenAPI Spec & Create Target
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function toggleImportAuth() {
+    const type = document.getElementById('importAuthType').value;
+    document.getElementById('importBearerFields').style.display = type === 'bearer' ? '' : 'none';
+    document.getElementById('importCookieFields').style.display = type === 'cookie' ? '' : 'none';
+    document.getElementById('importCustomHeaderFields').style.display = type === 'custom_header' ? '' : 'none';
+}
+</script>
+{% endblock %}

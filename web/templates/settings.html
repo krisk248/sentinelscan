@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-gear me-2"></i>Settings</h1>
+</div>
+
+<form method="POST" enctype="multipart/form-data">
+    <div class="row g-4">
+        <!-- Branding -->
+        <div class="col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header">Branding</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Tool Name</label>
+                        <input type="text" name="app_name" class="form-control" value="{{ settings.get('app_name', '') }}">
+                        <small class="text-muted">Displayed in header and sidebar</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Company Name</label>
+                        <input type="text" name="company_name" class="form-control" value="{{ settings.get('company_name', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Team Name</label>
+                        <input type="text" name="team_name" class="form-control" value="{{ settings.get('team_name', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Approved By</label>
+                        <input type="text" name="approved_by" class="form-control" value="{{ settings.get('approved_by', '') }}" placeholder="Name - Title">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">Company Logo</div>
+                <div class="card-body">
+                    {% if logo_exists %}
+                    <div class="mb-3">
+                        <img src="{{ url_for('serve_logo', filename='logo.png') }}" alt="Current logo" style="max-height:60px" class="border rounded p-1"
+                             onerror="this.src='{{ url_for('serve_logo', filename='logo.jpg') }}'">
+                        <span class="ms-2 text-muted small">Current logo</span>
+                    </div>
+                    {% endif %}
+                    <div class="mb-0">
+                        <label class="form-label">Upload Logo (PNG/JPG)</label>
+                        <input type="file" name="logo" class="form-control" accept=".png,.jpg,.jpeg">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ZAP + Report -->
+        <div class="col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header">ZAP Configuration</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">ZAP API URL</label>
+                        <input type="text" name="zap_api_url" class="form-control" value="{{ settings.get('zap_api_url', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">ZAP API Key</label>
+                        <input type="text" name="zap_api_key" class="form-control" value="{{ settings.get('zap_api_key', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Default Scan Policy</label>
+                        <input type="text" name="default_scan_policy" class="form-control" value="{{ settings.get('default_scan_policy', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Default Scan Strength</label>
+                        <select name="default_scan_strength" class="form-select">
+                            {% for s in ['Low', 'Medium', 'High', 'Insane'] %}
+                            <option value="{{ s }}" {% if settings.get('default_scan_strength') == s %}selected{% endif %}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">Report Settings</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Report Footer</label>
+                        <input type="text" name="report_footer" class="form-control" value="{{ settings.get('report_footer', '') }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Disclaimer Text</label>
+                        <textarea name="disclaimer_text" class="form-control" rows="6">{{ settings.get('disclaimer_text', '') }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">General</div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Items Per Page</label>
+                            <input type="number" name="items_per_page" class="form-control" value="{{ settings.get('items_per_page', '20') }}" min="5" max="100">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Session Timeout (seconds)</label>
+                            <input type="number" name="session_timeout" class="form-control" value="{{ settings.get('session_timeout', '3600') }}" min="300">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="text-end mb-4">
+        <button type="submit" class="btn btn-primary btn-lg"><i class="bi bi-check-lg"></i> Save Settings</button>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,39 @@
+# Secrets / env
+.env
+
+# Database (scan results — may contain sensitive findings)
+data/*.db
+data/postman_import_*.json
+
+# Generated PDF reports
+reports/*.pdf
+
+# Company logo (user-provided)
+logos/logo.png
+logos/logo.jpg
+logos/logo.jpeg
+
+# Discovery / auth recording
+discovery/captured_traffic.json
+discovery/captured_cookies.json
+discovery/.venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Misc artifacts in repo root
+scan_report_cli.txt

@@ -1,0 +1,58 @@
+services:
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    container_name: sentinelscan-zap
+    command: >
+      zap.sh -daemon
+      -host 0.0.0.0
+      -port 8080
+      -config api.addrs.addr.name=.*
+      -config api.addrs.addr.regex=true
+      -config api.key=${ZAP_API_KEY:-supersecretapikey123}
+      -config api.disablekey=false
+      -config connection.timeoutInSecs=120
+    ports:
+      - "8081:8080"
+    networks:
+      - sentinelscan
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/JSON/core/view/version/?apikey=${ZAP_API_KEY:-supersecretapikey123}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: sentinelscan-web
+    ports:
+      - "5000:5000"
+    environment:
+      - APP_NAME=${APP_NAME:-SentinelScan}
+      - APP_LOGIN_USERNAME=${APP_LOGIN_USERNAME:-admin}
+      - APP_LOGIN_PASSWORD=${APP_LOGIN_PASSWORD:-changeme123}
+      - ZAP_API_KEY=${ZAP_API_KEY:-supersecretapikey123}
+      - ZAP_BASE_URL=http://zap:8080
+      - COMPANY_NAME=${COMPANY_NAME:-Acme Corporation}
+      - TEAM_NAME=${TEAM_NAME:-DevSecOps Team}
+      - APPROVED_BY=${APPROVED_BY:-John Smith - Head of Security}
+      - SECRET_KEY=${SECRET_KEY:-change-this-to-a-random-secret-key}
+    volumes:
+      - ./data:/app/data
+      - ./logos:/app/logos
+      - ./reports:/app/reports
+    depends_on:
+      zap:
+        condition: service_healthy
+    networks:
+      - sentinelscan
+    restart: unless-stopped
+
+networks:
+  sentinelscan:
+    driver: bridge

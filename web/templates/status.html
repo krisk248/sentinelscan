@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Status{% endblock %}
+{% block extra_css %}
+<style>
+    .status-indicator {
+        width: 12px; height: 12px; border-radius: 50%;
+        display: inline-block;
+        animation: pulse 2s ease-in-out infinite;
+    }
+    .status-indicator.connected { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.4); }
+    .status-indicator.disconnected { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.4); }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-heart-pulse me-2"></i>System Status</h1>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">ZAP Proxy</div>
+            <div class="card-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    <span class="status-indicator {% if zap_connected %}connected{% else %}disconnected{% endif %}"></span>
+                    <span class="fw-semibold fs-5">{% if zap_connected %}Connected{% else %}Disconnected{% endif %}</span>
+                </div>
+                {% if zap_connected %}
+                <table class="table table-sm mb-0">
+                    <tr><td class="text-muted">Version</td><td class="fw-semibold">{{ zap_version }}</td></tr>
+                </table>
+                {% else %}
+                <div class="alert alert-warning mb-0">
+                    ZAP is not reachable. Make sure the ZAP container is running.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">Application</div>
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <tr><td class="text-muted">Uptime</td><td class="fw-semibold">{{ uptime }}</td></tr>
+                    <tr><td class="text-muted">Database Size</td><td class="fw-semibold">{{ "%.2f"|format(db_size / 1024) }} KB</td></tr>
+                    <tr><td class="text-muted">Last Scan</td><td class="fw-semibold">{{ last_scan or 'Never' }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if addons %}
+<div class="card">
+    <div class="card-header">ZAP Installed Add-ons ({{ addons|length }})</div>
+    <div class="card-body p-0">
+        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+            <table class="table table-sm table-hover mb-0">
+                <thead><tr><th>Name</th><th>Version</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for addon in addons %}
+                    <tr>
+                        <td>{{ addon.get('name', addon.get('id', 'Unknown')) }}</td>
+                        <td>{{ addon.get('version', '-') }}</td>
+                        <td>
+                            {% if addon.get('enabled', addon.get('running', True)) %}
+                            <span class="badge bg-success">Enabled</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Disabled</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+{% block title %}Scan #{{ scan.id }}{% endblock %}
+{% block extra_css %}
+<style>
+    .severity-card {
+        border: none;
+        border-radius: 12px;
+        overflow: hidden;
+        position: relative;
+    }
+    .severity-card::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        opacity: 0.12;
+        pointer-events: none;
+    }
+    .severity-high { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; }
+    .severity-medium { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; }
+    .severity-low { background: linear-gradient(135deg, #eab308, #ca8a04); color: #1a1f2e; }
+    .severity-info { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; }
+
+    .finding-group { border-left: 4px solid transparent; }
+    .finding-group[data-severity="High"] { border-left-color: #ef4444; }
+    .finding-group[data-severity="Medium"] { border-left-color: #f97316; }
+    .finding-group[data-severity="Low"] { border-left-color: #eab308; }
+    .finding-group[data-severity="Informational"] { border-left-color: #3b82f6; }
+
+    .status-select {
+        font-size: 0.75rem;
+        padding: 0.15rem 0.4rem;
+        border-radius: 6px;
+        cursor: pointer;
+        border: 1px solid rgba(255,255,255,0.15);
+        background: var(--card-bg, #1e2330);
+        color: inherit;
+    }
+    .status-badge-Unsolved { background: #ef4444; color: #fff; }
+    .status-badge-Solved { background: #22c55e; color: #fff; }
+    .status-badge-Accepted-Risk { background: #f97316; color: #fff; }
+    .status-badge-Under-Review { background: #a855f7; color: #fff; }
+    .status-badge-Help-Wanted { background: #3b82f6; color: #fff; }
+    .status-toast {
+        position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999;
+        padding: 0.6rem 1.2rem; border-radius: 8px; font-size: 0.85rem;
+        background: #22c55e; color: #fff; opacity: 0; transition: opacity 0.3s;
+    }
+    .status-toast.show { opacity: 1; }
+    .status-toast.error { background: #ef4444; }
+
+    .terminal-header {
+        background: var(--terminal-bg);
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+        padding: 0.5rem 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: 12px 12px 0 0;
+    }
+    .terminal-dot {
+        width: 10px; height: 10px; border-radius: 50%;
+    }
+    .terminal-dot-red { background: #ef4444; }
+    .terminal-dot-yellow { background: #eab308; }
+    .terminal-dot-green { background: #22c55e; }
+
+    .progress {
+        background: var(--border-color);
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="topbar">
+    <div>
+        <a href="{{ url_for('scan_page') }}" class="text-muted text-decoration-none small"><i class="bi bi-arrow-left"></i> Scans</a>
+        <h1 class="mt-1"><i class="bi bi-search me-2"></i>Scan #{{ scan.id }}</h1>
+    </div>
+    {% if scan.status in ('running', 'pending') %}
+    <form method="POST" action="{{ url_for('stop_scan', scan_id=scan.id) }}">
+        <button class="btn btn-outline-danger btn-sm"><i class="bi bi-stop-fill"></i> Stop Scan</button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">Project</small><div class="fw-semibold">{{ scan.project_name }}</div></div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">Target</small><div class="fw-semibold text-truncate">{{ scan.target_url }}</div></div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">Type</small><div class="fw-semibold">{{ scan.scan_type|title }}</div></div></div></div>
+    <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">Status</small><div><span class="badge badge-{{ scan.status }} fs-6" id="statusBadge">{{ scan.status }}</span></div></div></div></div>
+</div>
+
+{% if scan.status in ('running', 'pending') %}
+<!-- Progress bar -->
+<div class="card mb-4">
+    <div class="card-header">Scan Progress</div>
+    <div class="card-body">
+        <div class="mb-3">
+            <div class="d-flex justify-content-between mb-1">
+                <span id="phaseText">Initializing...</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress" style="height: 24px;">
+                <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 0%"></div>
+            </div>
+        </div>
+        <div class="text-muted small" id="detailText">Starting scan...</div>
+    </div>
+</div>
+
+<!-- Live logs during scan -->
+<div class="card mb-4">
+    <div class="terminal-header">
+        <span class="terminal-dot terminal-dot-red"></span>
+        <span class="terminal-dot terminal-dot-yellow"></span>
+        <span class="terminal-dot terminal-dot-green"></span>
+        <span class="text-muted small ms-2"><i class="bi bi-terminal me-1"></i>Scan Logs</span>
+        <span class="badge bg-secondary ms-auto" id="logCount">0</span>
+    </div>
+    <div id="liveLogs" class="terminal-viewer">
+        <div class="text-muted">Waiting for logs...</div>
+    </div>
+</div>
+{% endif %}
+
+{% if scan.status == 'completed' or completed is defined %}
+<!-- Severity summary cards -->
+<div class="row g-4 mb-4">
+    <div class="col-sm-3"><div class="card severity-card severity-high"><div class="card-body text-center"><div class="fs-3 fw-bold">{{ scan.high_count }}</div><small>High</small></div></div></div>
+    <div class="col-sm-3"><div class="card severity-card severity-medium"><div class="card-body text-center"><div class="fs-3 fw-bold">{{ scan.medium_count }}</div><small>Medium</small></div></div></div>
+    <div class="col-sm-3"><div class="card severity-card severity-low"><div class="card-body text-center"><div class="fs-3 fw-bold">{{ scan.low_count }}</div><small>Low</small></div></div></div>
+    <div class="col-sm-3"><div class="card severity-card severity-info"><div class="card-body text-center"><div class="fs-3 fw-bold">{{ scan.info_count }}</div><small>Informational</small></div></div></div>
+</div>
+
+<!-- Tabs: Findings | Logs -->
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#findingsTab">Findings</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#logsTab">Scan Logs{% if scan_logs is defined and scan_logs %} ({{ scan_logs|length }}){% endif %}</a></li>
+</ul>
+<div class="tab-content">
+
+<!-- Findings Tab -->
+<div class="tab-pane fade show active" id="findingsTab">
+{% if results is defined and results %}
+    <!-- Severity filter -->
+    <div class="mb-3 d-flex gap-2 flex-wrap">
+        <button class="btn btn-sm btn-outline-danger severity-filter active" data-severity="High" onclick="toggleSeverity(this)">High ({{ scan.high_count }})</button>
+        <button class="btn btn-sm btn-outline-warning severity-filter active" data-severity="Medium" onclick="toggleSeverity(this)">Medium ({{ scan.medium_count }})</button>
+        <button class="btn btn-sm btn-outline-secondary severity-filter active" data-severity="Low" onclick="toggleSeverity(this)">Low ({{ scan.low_count }})</button>
+        <button class="btn btn-sm btn-outline-info severity-filter active" data-severity="Informational" onclick="toggleSeverity(this)">Info ({{ scan.info_count }})</button>
+    </div>
+
+    <!-- Grouped findings accordion -->
+    {% set grouped = {} %}
+    {% for r in results %}
+        {% if r.alert_name not in grouped %}
+            {% set _ = grouped.update({r.alert_name: {"risk": r.risk_level, "confidence": r.confidence, "description": r.description, "solution": r.solution, "cweid": r.cweid, "reference": r.reference, "status": r.status if r.status is defined else "Unsolved", "urls": []}}) %}
+        {% endif %}
+        {% set _ = grouped[r.alert_name]["urls"].append({"url": r.url, "param": r.parameter, "evidence": r.evidence}) %}
+    {% endfor %}
+
+    <div class="accordion" id="findingsAccordion">
+    {% for alert_name, data in grouped.items() %}
+    <div class="accordion-item finding-group" data-severity="{{ data.risk }}">
+        <h2 class="accordion-header">
+            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#finding{{ loop.index }}">
+                <span class="badge badge-{{ data.risk|lower if data.risk != 'Informational' else 'info-level' }} me-2">{{ data.risk }}</span>
+                <strong>{{ alert_name }}</strong>
+                <span class="badge bg-secondary ms-2">{{ data.urls|length }} instance{{ 's' if data.urls|length > 1 }}</span>
+                {% if data.cweid %}<span class="badge bg-dark ms-2">CWE-{{ data.cweid }}</span>{% endif %}
+                <select class="status-select ms-auto me-2" data-alert="{{ alert_name }}" data-scan="{{ scan.id }}" onchange="updateStatus(this)" onclick="event.stopPropagation()">
+                    {% for s in ['Unsolved', 'Solved', 'Accepted Risk', 'Under Review', 'Help Wanted'] %}
+                    <option value="{{ s }}" {% if data.status == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </button>
+        </h2>
+        <div id="finding{{ loop.index }}" class="accordion-collapse collapse">
+            <div class="accordion-body">
+                <div class="row mb-3">
+                    <div class="col-md-2"><strong>Risk</strong></div>
+                    <div class="col-md-4"><span class="badge badge-{{ data.risk|lower if data.risk != 'Informational' else 'info-level' }}">{{ data.risk }}</span></div>
+                    <div class="col-md-2"><strong>Confidence</strong></div>
+                    <div class="col-md-4">{{ data.confidence }}</div>
+                </div>
+                {% if data.cweid %}
+                <div class="row mb-3">
+                    <div class="col-md-2"><strong>CWE</strong></div>
+                    <div class="col-md-10"><a href="https://cwe.mitre.org/data/definitions/{{ data.cweid }}.html" target="_blank">CWE-{{ data.cweid }}</a></div>
+                </div>
+                {% endif %}
+                {% if data.description %}
+                <div class="mb-3">
+                    <strong>Description</strong>
+                    <p class="small text-muted mt-1 mb-0">{{ data.description[:500] }}{{ '...' if data.description|length > 500 }}</p>
+                </div>
+                {% endif %}
+                {% if data.solution %}
+                <div class="mb-3">
+                    <strong>Solution</strong>
+                    <p class="small mt-1 mb-0" style="color: #22c55e;">{{ data.solution[:500] }}{{ '...' if data.solution|length > 500 }}</p>
+                </div>
+                {% endif %}
+                {% if data.reference %}
+                <div class="mb-3">
+                    <strong>References</strong>
+                    <div class="small mt-1">
+                        {% for ref in data.reference.split('\n') if ref.strip() %}
+                        <div><a href="{{ ref.strip() }}" target="_blank" rel="noopener">{{ ref.strip()[:80] }}</a></div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                <div>
+                    <strong>Affected URLs ({{ data.urls|length }})</strong>
+                    <div class="table-responsive mt-1">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead><tr><th>URL</th><th>Parameter</th><th>Evidence</th></tr></thead>
+                            <tbody>
+                                {% for u in data.urls[:50] %}
+                                <tr>
+                                    <td class="small text-truncate" style="max-width:350px"><code>{{ u.url }}</code></td>
+                                    <td class="small">{{ u.param or '-' }}</td>
+                                    <td class="small text-truncate" style="max-width:200px">{{ u.evidence[:100] if u.evidence else '-' }}</td>
+                                </tr>
+                                {% endfor %}
+                                {% if data.urls|length > 50 %}
+                                <tr><td colspan="3" class="text-muted text-center">... and {{ data.urls|length - 50 }} more</td></tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+{% else %}
+    <p class="text-muted">No findings recorded.</p>
+{% endif %}
+</div>
+
+<!-- Logs Tab -->
+<div class="tab-pane fade" id="logsTab">
+{% if scan_logs is defined and scan_logs %}
+    <div class="card">
+        <div class="terminal-header">
+            <span class="terminal-dot terminal-dot-red"></span>
+            <span class="terminal-dot terminal-dot-yellow"></span>
+            <span class="terminal-dot terminal-dot-green"></span>
+            <span class="text-muted small ms-2">Scan Log Output</span>
+        </div>
+        <div class="terminal-viewer" style="max-height:500px; border-radius: 0 0 12px 12px;">
+            {% for log in scan_logs %}
+            <div class="{% if log.level == 'error' %}text-danger{% elif log.level == 'warning' %}text-warning{% else %}text-info{% endif %} mb-1">
+                <span class="text-muted">{{ log.timestamp }}</span>
+                <span class="badge bg-{% if log.level == 'error' %}danger{% elif log.level == 'warning' %}warning{% else %}info{% endif %} me-1" style="font-size:0.65rem">{{ log.level|upper }}</span>
+                {{ log.message }}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+{% else %}
+    <p class="text-muted">No logs available.</p>
+{% endif %}
+</div>
+
+</div><!-- end tab-content -->
+
+<div class="card mt-4">
+    <div class="card-header">
+        <span><i class="bi bi-file-earmark-pdf me-2"></i>Reports</span>
+    </div>
+    <div class="card-body">
+        <p class="text-muted small mb-3">Generate or download the Executive Summary and Detailed Findings reports as PDF. Optionally exclude specific finding types from the report.</p>
+
+        <form method="POST" action="{{ url_for('regenerate_reports', scan_id=scan.id) }}" id="regenForm">
+            <!-- Report Filter: Exclude findings -->
+            {% if results is defined and results %}
+            {% set unique_alerts = {} %}
+            {% for r in results %}
+                {% if r.alert_name not in unique_alerts %}
+                    {% set _ = unique_alerts.update({r.alert_name: r.risk_level}) %}
+                {% endif %}
+            {% endfor %}
+            {% if unique_alerts %}
+            <div class="mb-3">
+                <label class="form-label fw-semibold"><i class="bi bi-funnel me-1"></i>Report Filter</label>
+                <div class="form-text mb-2">Uncheck findings you want to exclude from the PDF report.</div>
+                <div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.75rem;">
+                    {% for alert_name, risk in unique_alerts.items()|sort(attribute='1', reverse=true) %}
+                    <div class="form-check mb-1">
+                        <input class="form-check-input report-filter-check" type="checkbox" value="{{ alert_name }}" id="filter-{{ loop.index }}" checked onchange="updateExcludedAlerts()">
+                        <label class="form-check-label small" for="filter-{{ loop.index }}">
+                            <span class="badge badge-{{ risk|lower if risk != 'Informational' else 'info-level' }} me-1">{{ risk[:4] }}</span>
+                            {{ alert_name }}
+                        </label>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-2 d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="setAllFilters(true)">Select All</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="setAllFilters(false)">Deselect All</button>
+                </div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+            <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+                <button type="submit" class="btn btn-primary btn-sm" id="generateBtn" onclick="updateExcludedAlerts();this.disabled=true;this.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Generating...';this.form.submit();">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Generate All Reports
+                </button>
+            </div>
+            <div class="mb-2"><small class="text-muted fw-semibold">Standard Reports</small></div>
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+                <a href="{{ url_for('download_executive', scan_id=scan.id) }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> Executive Summary
+                </a>
+                <a href="{{ url_for('download_detailed', scan_id=scan.id) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-file-earmark-text me-1"></i> Detailed Findings
+                </a>
+            </div>
+            <div class="mb-2"><small class="text-muted fw-semibold">TTS Branded Reports</small></div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a href="{{ url_for('download_tts_executive', scan_id=scan.id) }}" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-file-earmark-pdf me-1"></i> TTS Executive Summary
+                </a>
+                <a href="{{ url_for('download_tts_detailed', scan_id=scan.id) }}" class="btn btn-outline-dark btn-sm">
+                    <i class="bi bi-file-earmark-text me-1"></i> TTS Detailed Findings
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if scan.status == 'failed' and scan.error_message %}
+<div class="alert alert-danger mt-3">
+    <strong>Error:</strong> {{ scan.error_message }}
+</div>
+{% endif %}
+{% endblock %}
+
+<div id="statusToast" class="status-toast"></div>
+
+{% block extra_js %}
+<script>
+function updateStatus(sel) {
+    const alertName = sel.dataset.alert;
+    const scanId = sel.dataset.scan;
+    const status = sel.value;
+    fetch('/scan/' + scanId + '/findings/bulk-status', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({alert_name: alertName, status: status})
+    })
+    .then(r => r.json())
+    .then(data => {
+        const toast = document.getElementById('statusToast');
+        if (data.error) {
+            toast.textContent = 'Error: ' + data.error;
+            toast.className = 'status-toast error show';
+        } else {
+            toast.textContent = alertName.substring(0, 40) + ' → ' + status;
+            toast.className = 'status-toast show';
+        }
+        setTimeout(() => { toast.className = 'status-toast'; }, 2500);
+    })
+    .catch(() => {
+        const toast = document.getElementById('statusToast');
+        toast.textContent = 'Network error';
+        toast.className = 'status-toast error show';
+        setTimeout(() => { toast.className = 'status-toast'; }, 2500);
+    });
+}
+
+function toggleSeverity(btn) {
+    btn.classList.toggle('active');
+    const severity = btn.dataset.severity;
+    document.querySelectorAll('.finding-group[data-severity="' + severity + '"]').forEach(el => {
+        el.style.display = btn.classList.contains('active') ? '' : 'none';
+    });
+}
+
+function updateExcludedAlerts() {
+    const checks = document.querySelectorAll('.report-filter-check');
+    // Remove old hidden inputs
+    document.querySelectorAll('.excluded-alert-input').forEach(el => el.remove());
+    const form = document.getElementById('regenForm');
+    checks.forEach(c => {
+        if (!c.checked) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'excluded_alerts';
+            input.value = c.value;
+            input.className = 'excluded-alert-input';
+            form.appendChild(input);
+        }
+    });
+}
+
+function setAllFilters(checked) {
+    document.querySelectorAll('.report-filter-check').forEach(c => c.checked = checked);
+    updateExcludedAlerts();
+}
+
+{% if scan.status in ('running', 'pending') %}
+let lastLogId = 0;
+let pollInterval = setInterval(function() {
+    fetch('/scan/{{ scan.id }}/status')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('phaseText').textContent = data.phase || 'Working...';
+            document.getElementById('progressPercent').textContent = Math.max(0, data.progress) + '%';
+            document.getElementById('progressBar').style.width = Math.max(0, data.progress) + '%';
+            document.getElementById('detailText').textContent = data.detail || '';
+            document.getElementById('statusBadge').textContent = data.status;
+            document.getElementById('statusBadge').className = 'badge badge-' + data.status + ' fs-6';
+
+            // Update live logs
+            if (data.logs && data.logs.length > 0) {
+                const logsDiv = document.getElementById('liveLogs');
+                let newHtml = '';
+                data.logs.forEach(log => {
+                    if (log.id > lastLogId) lastLogId = log.id;
+                    const colorClass = log.level === 'error' ? 'text-danger' : (log.level === 'warning' ? 'text-warning' : 'text-info');
+                    const badgeClass = log.level === 'error' ? 'danger' : (log.level === 'warning' ? 'warning' : 'info');
+                    newHtml += '<div class="' + colorClass + ' mb-1">' +
+                        '<span class="text-muted">' + log.timestamp + '</span> ' +
+                        '<span class="badge bg-' + badgeClass + ' me-1" style="font-size:0.65rem">' + log.level.toUpperCase() + '</span> ' +
+                        log.message + '</div>';
+                });
+                logsDiv.innerHTML = newHtml;
+                logsDiv.scrollTop = logsDiv.scrollHeight;
+                document.getElementById('logCount').textContent = data.logs.length;
+            }
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                clearInterval(pollInterval);
+                setTimeout(function() { location.reload(); }, 1500);
+            }
+        })
+        .catch(() => {});
+}, 2000);
+{% endif %}
+</script>
+{% endblock %}

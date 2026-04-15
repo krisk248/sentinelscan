@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-file-earmark-pdf me-2"></i>Reports</h1>
+</div>
+
+{% if not grouped_scans %}
+<div class="card">
+    <div class="card-body text-center text-muted py-5">
+        <i class="bi bi-file-earmark-x fs-1 d-block mb-3"></i>
+        No completed scans yet. Run a scan to generate reports.
+    </div>
+</div>
+{% else %}
+{% for project_name, scans in grouped_scans.items() %}
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-folder me-2"></i>{{ project_name }}</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead><tr><th>Scan ID</th><th>Target</th><th>Type</th><th>Date</th><th>High</th><th>Medium</th><th>Low</th><th>Reports</th><th></th></tr></thead>
+                <tbody>
+                    {% for s in scans %}
+                    <tr>
+                        <td>#{{ s.id }}</td>
+                        <td class="text-truncate" style="max-width:200px">{{ s.target_url }}</td>
+                        <td><span class="badge bg-secondary">{{ s.scan_type }}</span></td>
+                        <td class="small">{{ s.completed_at[:16] if s.completed_at else '-' }}</td>
+                        <td><span class="badge badge-high">{{ s.high_count }}</span></td>
+                        <td><span class="badge badge-medium">{{ s.medium_count }}</span></td>
+                        <td><span class="badge badge-low">{{ s.low_count }}</span></td>
+                        <td>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <a href="{{ url_for('download_executive', scan_id=s.id) }}" class="btn btn-sm btn-outline-primary" title="Executive Summary">
+                                    <i class="bi bi-file-earmark-pdf"></i> Executive
+                                </a>
+                                <a href="{{ url_for('download_detailed', scan_id=s.id) }}" class="btn btn-sm btn-outline-secondary" title="Detailed Report">
+                                    <i class="bi bi-file-earmark-text"></i> Detailed
+                                </a>
+                                <a href="{{ url_for('download_tts_executive', scan_id=s.id) }}" class="btn btn-sm btn-outline-danger" title="TTS Executive Summary">
+                                    <i class="bi bi-file-earmark-pdf"></i> TTS Exec
+                                </a>
+                                <a href="{{ url_for('download_tts_detailed', scan_id=s.id) }}" class="btn btn-sm btn-outline-dark" title="TTS Detailed Report">
+                                    <i class="bi bi-file-earmark-text"></i> TTS Detail
+                                </a>
+                            </div>
+                        </td>
+                        <td>
+                            <form method="POST" action="{{ url_for('regenerate_reports', scan_id=s.id) }}" class="d-inline">
+                                <button class="btn btn-sm btn-outline-warning" title="Regenerate"><i class="bi bi-arrow-clockwise"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block content %}
+<div class="topbar">
+    <h1><i class="bi bi-bar-chart-line me-2"></i>Analytics</h1>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">Project</label>
+                <select name="project_id" class="form-select">
+                    <option value="">All Projects</option>
+                    {% for p in projects %}
+                    <option value="{{ p.id }}" {% if selected_project == p.id %}selected{% endif %}>{{ p.project_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">From</label>
+                <input type="date" name="date_from" class="form-control" value="{{ date_from }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">To</label>
+                <input type="date" name="date_to" class="form-control" value="{{ date_to }}">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel"></i> Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header">Vulnerability Trends Over Time</div>
+            <div class="card-body">
+                <canvas id="trendsChart" height="300"></canvas>
+                {% if not analytics_data.trends %}
+                <p class="text-center text-muted mt-3">No trend data available yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header">Risk Distribution</div>
+            <div class="card-body">
+                <canvas id="distChart" height="260"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Top 10 Most Common Vulnerabilities</div>
+    <div class="card-body">
+        <canvas id="topVulnsChart" height="200"></canvas>
+        {% if not analytics_data.top_vulns %}
+        <p class="text-center text-muted mt-3">No vulnerability data available yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const trends = {{ analytics_data.trends | tojson }};
+const topVulns = {{ analytics_data.top_vulns | tojson }};
+const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+const textColor = isDark ? '#9ca3b4' : '#6c757d';
+const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+
+// Trends chart
+if (trends.length > 0) {
+    new Chart(document.getElementById('trendsChart'), {
+        type: 'line',
+        data: {
+            labels: trends.map(t => t.scan_date),
+            datasets: [
+                { label: 'High', data: trends.map(t => t.high), borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)', fill: true, tension: 0.3 },
+                { label: 'Medium', data: trends.map(t => t.medium), borderColor: '#f97316', backgroundColor: 'rgba(249,115,22,0.1)', fill: true, tension: 0.3 },
+                { label: 'Low', data: trends.map(t => t.low), borderColor: '#eab308', backgroundColor: 'rgba(234,179,8,0.1)', fill: true, tension: 0.3 },
+                { label: 'Info', data: trends.map(t => t.info), borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.1)', fill: true, tension: 0.3 }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } },
+                x: { ticks: { color: textColor }, grid: { color: gridColor } }
+            },
+            plugins: { legend: { labels: { color: textColor } } }
+        }
+    });
+}
+
+// Distribution
+const totalH = trends.reduce((s,t) => s+t.high, 0);
+const totalM = trends.reduce((s,t) => s+t.medium, 0);
+const totalL = trends.reduce((s,t) => s+t.low, 0);
+const totalI = trends.reduce((s,t) => s+t.info, 0);
+new Chart(document.getElementById('distChart'), {
+    type: 'doughnut',
+    data: {
+        labels: ['High', 'Medium', 'Low', 'Info'],
+        datasets: [{ data: [totalH, totalM, totalL, totalI], backgroundColor: ['#ef4444','#f97316','#eab308','#3b82f6'], borderWidth: 0 }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { color: textColor } } } }
+});
+
+// Top vulns
+if (topVulns.length > 0) {
+    const riskColors = { 'High': '#ef4444', 'Medium': '#f97316', 'Low': '#eab308', 'Informational': '#3b82f6' };
+    new Chart(document.getElementById('topVulnsChart'), {
+        type: 'bar',
+        data: {
+            labels: topVulns.map(v => v.alert_name.length > 40 ? v.alert_name.slice(0,40)+'...' : v.alert_name),
+            datasets: [{
+                label: 'Count',
+                data: topVulns.map(v => v.count),
+                backgroundColor: topVulns.map(v => riskColors[v.risk_level] || '#757575')
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            scales: {
+                x: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } },
+                y: { ticks: { color: textColor }, grid: { color: gridColor } }
+            },
+            plugins: { legend: { labels: { color: textColor } } }
+        }
+    });
+}
+</script>
+{% endblock %}
